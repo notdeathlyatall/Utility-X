@@ -62,6 +62,10 @@ public final class AutoClickerModule {
 	/** Called once per client tick, after the tick has processed its input. */
 	public void tick() {
 		this.tickSerial++;
+		// Every click queued for this tick has been handled by now. Dropping any mark
+		// left over (vanilla discards attack presses while an item is in use) keeps a
+		// later physical click on the normal vanilla miss penalty.
+		this.pendingGeneratedAttacks = 0;
 	}
 
 	/** Clears timers and ladder state; the next hold starts again at the minimum CPS. */
