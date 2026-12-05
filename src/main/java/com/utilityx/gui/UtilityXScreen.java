@@ -2,6 +2,8 @@ package com.utilityx.gui;
 
 import com.utilityx.UtilityXClient;
 import com.utilityx.config.ConfigManager;
+import com.utilityx.config.SnapTapGroup;
+import com.utilityx.config.SnapTapKey;
 import com.utilityx.config.UtilityXConfig;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
@@ -59,8 +61,11 @@ public class UtilityXScreen extends Screen {
 
 	private KeyBinding listeningBinding;
 	private boolean updatingFields;
-	/** 0 = Eagle and Auto Clicker, 1 = Aim Assist, 2 = Rapid Tap. */
+	/** 0 = Eagle and Auto Clicker, 1 = Aim Assist, 2 = Rapid Tap, 3 = Snap Tap. */
 	private int page;
+	/** Snap tap key capture: 0 = none, 1 = add a key, 2 = remove a key. */
+	private int captureMode;
+	private int snapTapGroupIndex;
 
 	private int leftX;
 	private int rightX;
@@ -78,6 +83,7 @@ public class UtilityXScreen extends Screen {
 		this.sliderBindings.clear();
 		this.cpsFields.clear();
 		this.listeningBinding = null;
+		this.captureMode = 0;
 
 		UtilityXConfig config = UtilityXClient.config();
 
@@ -90,13 +96,14 @@ public class UtilityXScreen extends Screen {
 		switch (this.page) {
 			case 0 -> buildMainPage(config);
 			case 1 -> buildAimPage(config);
-			default -> buildRapidTapPage(config);
+			case 2 -> buildRapidTapPage(config);
+			default -> buildSnapTapPage(config);
 		}
 
 		this.addDrawableChild(ButtonWidget.builder(
 				Text.literal(navLabel()),
 				button -> {
-					this.page = (this.page + 1) % 3;
+					this.page = (this.page + 1) % 4;
 					this.clearAndInit();
 				}).position(6, 8).width(92).build());
 
@@ -162,7 +169,7 @@ public class UtilityXScreen extends Screen {
 					config.setLeftMinCps(value);
 					ConfigManager.requestSave();
 				},
-				"Left-click rate the ladder starts at and eases back to. Drag the slider or type a number and press Enter. Cannot be higher than the left maximum. One click is handed to the game per tick at most, so 20 CPS is the fastest the game can register.");
+				"Left-click rate the ladder starts at and eases back to. Drag the slider or type a number and press Enter. Cannot be higher than the left maximum. Left clicks are queued into the tick's attack loop and the vanilla miss timer is cleared for each generated click, so rates above 20 CPS still reach the server.");
 		ry += ROW_STEP;
 		addCpsRow(this.rightX, ry, "Left max",
 				() -> config.leftMaxCps,
@@ -170,7 +177,7 @@ public class UtilityXScreen extends Screen {
 					config.setLeftMaxCps(value);
 					ConfigManager.requestSave();
 				},
-				"Peak left-click rate: the ladder climbs here one CPS at a time, then drops by 1-2 CPS. Drag the slider or type a number and press Enter. Cannot be lower than the left minimum. Each left click is delivered as one attack or swing, so this is the rate the server sees.");
+				"Peak left-click rate, up to 200 CPS: the ladder climbs here one CPS at a time, then drops by 1-2 CPS. Drag the slider or type a number and press Enter. Cannot be lower than the left minimum. Each left click is delivered as one attack or swing, several per tick when needed, so this is the rate the server receives.");
 		ry += ROW_STEP;
 		addToggle(this.rightX, ry, "Right click",
 				() -> config.rightClickEnabled,
@@ -186,7 +193,7 @@ public class UtilityXScreen extends Screen {
 					config.setRightMinCps(value);
 					ConfigManager.requestSave();
 				},
-				"Right-click rate the ladder starts at and eases back to. Drag the slider or type a number and press Enter. Cannot be higher than the right maximum.");
+				"Right-click rate the ladder starts at and eases back to. Drag the slider or type a number and press Enter. Cannot be higher than the right maximum. The game processes item use once per tick, so the right button caps at 20 actions per second.");
 		ry += ROW_STEP;
 		addCpsRow(this.rightX, ry, "Right max",
 				() -> config.rightMaxCps,
@@ -194,7 +201,7 @@ public class UtilityXScreen extends Screen {
 					config.setRightMaxCps(value);
 					ConfigManager.requestSave();
 				},
-				"Peak right-click rate: the ladder climbs here one CPS at a time, then drops by 1-2 CPS. Drag the slider or type a number and press Enter. Cannot be lower than the right minimum.");
+				"Peak right-click rate: the ladder climbs here one CPS at a time, then drops by 1-2 CPS. Drag the slider or type a number and press Enter. Cannot be lower than the right minimum. Vanilla processes one use per tick and items have their own delay, so the right button tops out at 20 per second.");
 
 		addKeybindButton(this.leftX, this.footerY, "Menu key", UtilityXClient.menuKey());
 	}
@@ -256,10 +263,156 @@ public class UtilityXScreen extends Screen {
 		addKeybindButton(this.leftX, this.footerY, "Menu key", UtilityXClient.menuKey());
 	}
 
+	/**
+	 * Snap tap page: the module switches, the selected group with its per-key
+	 * switches, and buttons to add, remove and regroup keys.
+	 */
+	private void buildSnapTapPage(UtilityXConfig config) {
+		clampSnapTapSelection(config);
+		int groupCount = config.snapTapGroups == null ? 0 : config.snapTapGroups.size();
+		SnapTapGroup selected = selectedSnapTapGroup(config);
+
+		int y = ROW_TOP;
+		addToggle(this.leftX, y, "Snap Tap",
+				() -> config.snapTapEnabled,
+				UtilityXClient::setSnapTapEnabled,
+				"Last input priority for ordinary keyboards: while two keys of a group are held, only the key pressed last is active, and releasing it hands control back to the key still held. No driver, firmware or special hardware needed.");
+		y += ROW_STEP;
+		addToggle(this.leftX, y, "Global (all keys)",
+				() -> config.snapTapGlobal,
+				enabled -> {
+					config.snapTapGlobal = enabled;
+					ConfigManager.requestSave();
+				},
+				"ON: every key of every group competes, ignoring the per-key switches. OFF: only keys that are switched on inside an enabled group take part.");
+		y += ROW_STEP;
+		String groupLabel = selected == null
+				? "No groups - press New group"
+				: "Group: " + selected.name + " (" + (this.snapTapGroupIndex + 1) + "/" + groupCount + ")";
+		addButton(this.leftX, y, groupLabel, COLUMN_WIDTH, () -> {
+			if (groupCount > 0) {
+				this.snapTapGroupIndex = (this.snapTapGroupIndex + 1) % groupCount;
+			}
+			this.clearAndInit();
+		}, "Click to switch to the next group. The keys of the selected group are shown on the right.");
+		y += ROW_STEP;
+		addToggle(this.leftX, y, "Group enabled",
+				() -> {
+					SnapTapGroup group = selectedSnapTapGroup(config);
+					return group != null && group.enabled;
+				},
+				enabled -> {
+					SnapTapGroup group = selectedSnapTapGroup(config);
+					if (group != null) {
+						group.enabled = enabled;
+						ConfigManager.requestSave();
+					}
+				},
+				"Turn the selected group on or off. Only enabled groups apply priority, so a group can be kept configured while it is out of the way.");
+		y += ROW_STEP;
+		addButton(this.leftX, y,
+				this.captureMode == 1 ? "Add key: press a key (Esc)" : "Add key to group",
+				COLUMN_WIDTH, () -> {
+					this.captureMode = 1;
+					refreshAll();
+				},
+				"Click, then press the keyboard key to add it to the selected group. Every normal keyboard key works: letters, digits, arrows, space, shift, ctrl, alt, F-keys, keypad. Escape cancels.");
+		y += ROW_STEP;
+		addButton(this.leftX, y,
+				this.captureMode == 2 ? "Remove key: press a key (Esc)" : "Remove key from group",
+				COLUMN_WIDTH, () -> {
+					this.captureMode = 2;
+					refreshAll();
+				},
+				"Click, then press the keyboard key to remove it from the selected group. Escape cancels.");
+		y += ROW_STEP;
+		addButton(this.leftX, y, "Reset to defaults", COLUMN_WIDTH, () -> {
+			config.snapTapEnabled = false;
+			config.snapTapGlobal = false;
+			config.snapTapGroups = UtilityXConfig.defaultSnapTapGroups();
+			this.snapTapGroupIndex = 0;
+			ConfigManager.requestSave();
+			this.clearAndInit();
+		}, "Restore the default groups (A/D, W/S and both arrow pairs), switch every key back on and turn Snap Tap off.");
+
+		// Right column: the keys of the selected group, two columns of five.
+		if (selected != null) {
+			for (int index = 0; index < selected.keys.size(); index++) {
+				SnapTapKey key = selected.keys.get(index);
+				int x = this.rightX + (index / 5) * 102;
+				int keyY = ROW_TOP + (index % 5) * ROW_STEP;
+				addButton(x, keyY, keyLabel(key), 98, () -> {
+					SnapTapGroup group = selectedSnapTapGroup(UtilityXClient.config());
+					SnapTapKey entry = group == null ? null : group.find(key.code);
+					if (entry != null) {
+						entry.enabled = !entry.enabled;
+						ConfigManager.requestSave();
+						this.clearAndInit();
+					}
+				}, "Click to switch this key on or off for snap tap. A key that is off keeps its normal behavior.");
+			}
+		}
+
+		int bottom = ROW_TOP + 5 * ROW_STEP;
+		addButton(this.rightX, bottom, "New group", COLUMN_WIDTH, () -> {
+			if (config.snapTapGroups != null && config.snapTapGroups.size() < UtilityXConfig.MAX_SNAP_TAP_GROUPS) {
+				config.snapTapGroups.add(SnapTapGroup.empty("Group " + (config.snapTapGroups.size() + 1)));
+				this.snapTapGroupIndex = config.snapTapGroups.size() - 1;
+				ConfigManager.requestSave();
+				this.clearAndInit();
+			}
+		}, "Create an empty group and select it, then add keys with Add key. Up to " + UtilityXConfig.MAX_SNAP_TAP_GROUPS + " groups of " + UtilityXConfig.MAX_SNAP_TAP_KEYS + " keys.");
+		addButton(this.rightX, bottom + ROW_STEP, "Delete group", COLUMN_WIDTH, () -> {
+			if (config.snapTapGroups != null && !config.snapTapGroups.isEmpty()
+					&& this.snapTapGroupIndex < config.snapTapGroups.size()) {
+				config.snapTapGroups.remove(this.snapTapGroupIndex);
+				if (this.snapTapGroupIndex >= config.snapTapGroups.size()) {
+					this.snapTapGroupIndex = Math.max(0, config.snapTapGroups.size() - 1);
+				}
+				ConfigManager.requestSave();
+				this.clearAndInit();
+			}
+		}, "Delete the selected group. Its keys go back to normal behavior.");
+
+		addKeybindButton(this.leftX, this.footerY, "Menu key", UtilityXClient.menuKey());
+	}
+
+	private void clampSnapTapSelection(UtilityXConfig config) {
+		int size = config.snapTapGroups == null ? 0 : config.snapTapGroups.size();
+		if (size == 0) {
+			this.snapTapGroupIndex = 0;
+		} else {
+			this.snapTapGroupIndex = Math.floorMod(this.snapTapGroupIndex, size);
+		}
+	}
+
+	private SnapTapGroup selectedSnapTapGroup(UtilityXConfig config) {
+		if (config.snapTapGroups == null || config.snapTapGroups.isEmpty()) {
+			return null;
+		}
+		clampSnapTapSelection(config);
+		return config.snapTapGroups.get(this.snapTapGroupIndex);
+	}
+
+	private static String keyLabel(SnapTapKey key) {
+		String name = InputUtil.Type.KEYSYM.createFromCode(key.code).getLocalizedText().getString();
+		return name + ": " + (key.enabled ? "ON" : "OFF");
+	}
+
+	private void addButton(int x, int y, String label, int width, Runnable action, String description) {
+		ButtonWidget button = ButtonWidget.builder(Text.literal(label), pressed -> action.run())
+				.position(x, y)
+				.width(width)
+				.build();
+		button.setTooltip(Tooltip.of(Text.literal(description)));
+		this.addDrawableChild(button);
+	}
+
 	private String navLabel() {
 		return switch (this.page) {
 			case 0 -> "Aim Assist >";
 			case 1 -> "Rapid Tap >";
+			case 2 -> "Snap Tap >";
 			default -> "< Main";
 		};
 	}
@@ -414,6 +567,26 @@ public class UtilityXScreen extends Screen {
 
 	@Override
 	public boolean keyPressed(KeyInput input) {
+		if (this.captureMode != 0) {
+			int keyCode = input.key();
+			if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+				this.captureMode = 0;
+				refreshAll();
+				return true;
+			}
+			SnapTapGroup group = selectedSnapTapGroup(UtilityXClient.config());
+			if (group != null && UtilityXConfig.isKeyboardKey(keyCode)) {
+				if (this.captureMode == 1) {
+					group.addKey(keyCode);
+				} else {
+					group.removeKey(keyCode);
+				}
+				ConfigManager.requestSave();
+			}
+			this.captureMode = 0;
+			this.clearAndInit();
+			return true;
+		}
 		KeyBinding binding = this.listeningBinding;
 		if (binding != null) {
 			int keyCode = input.key();
@@ -470,7 +643,7 @@ public class UtilityXScreen extends Screen {
 				context.drawText(this.textRenderer, hint, this.rightX, line, MUTED_COLOR, false);
 				line += 12;
 			}
-		} else {
+		} else if (this.page == 2) {
 			context.drawCenteredTextWithShadow(this.textRenderer, "Rapid tap - snap tap for movement keys",
 					this.width / 2, 26, MUTED_COLOR);
 			context.drawText(this.textRenderer, "Rapid Tap", this.leftX, 38, ACCENT_COLOR, false);
@@ -480,6 +653,13 @@ public class UtilityXScreen extends Screen {
 				context.drawText(this.textRenderer, hint, this.rightX, line, MUTED_COLOR, false);
 				line += 12;
 			}
+		} else {
+			SnapTapGroup group = selectedSnapTapGroup(UtilityXClient.config());
+			context.drawCenteredTextWithShadow(this.textRenderer, "Snap Tap - priority: Last Input Priority",
+					this.width / 2, 26, MUTED_COLOR);
+			context.drawText(this.textRenderer, "Snap Tap", this.leftX, 38, ACCENT_COLOR, false);
+			context.drawText(this.textRenderer, group == null ? "Keys" : "Keys in " + group.name,
+					this.rightX, 38, ACCENT_COLOR, false);
 		}
 	}
 

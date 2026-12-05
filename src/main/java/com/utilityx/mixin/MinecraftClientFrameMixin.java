@@ -20,6 +20,7 @@ public abstract class MinecraftClientFrameMixin {
 	@Inject(method = "render(Z)V", at = @At("HEAD"))
 	private void utilityx$frameStart(boolean tick, CallbackInfo info) {
 		MinecraftClient client = (MinecraftClient) (Object) this;
+		UtilityXClient.SNAP_TAP.frame(client);
 		UtilityXClient.AUTO_CLICKER.frame(client);
 		UtilityXClient.AIM_ASSIST.frame(client);
 		UtilityXClient.RAPID_TAP.frame(client);

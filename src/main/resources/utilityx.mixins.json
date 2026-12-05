@@ -5,8 +5,11 @@
 	"compatibilityLevel": "JAVA_21",
 	"client": [
 		"KeyboardInputMixin",
+		"KeyBindingAccessor",
+		"KeyBindingMixin",
 		"MinecraftClientAccessor",
 		"MinecraftClientFrameMixin",
+		"MinecraftClientMixin",
 		"MouseAccessor"
 	],
 	"injectors": {

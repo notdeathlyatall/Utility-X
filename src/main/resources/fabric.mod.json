@@ -3,7 +3,7 @@
 	"id": "utilityx",
 	"version": "${version}",
 	"name": "UtilityX",
-	"description": "Lightweight client-side utility mod: Eagle edge protection and a humanized auto clicker for both mouse buttons.",
+	"description": "Lightweight client-side utility mod: Eagle edge protection, a humanized auto clicker for both mouse buttons and universal snap tap for ordinary keyboards.",
 	"authors": [
 		"UtilityX"
 	],

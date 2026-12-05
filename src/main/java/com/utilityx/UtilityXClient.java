@@ -8,6 +8,7 @@ import com.utilityx.module.AimAssistModule;
 import com.utilityx.module.AutoClickerModule;
 import com.utilityx.module.EagleModule;
 import com.utilityx.module.RapidTapModule;
+import com.utilityx.module.SnapTapModule;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
@@ -35,6 +36,7 @@ public final class UtilityXClient implements ClientModInitializer {
 	public static final AutoClickerModule AUTO_CLICKER = new AutoClickerModule();
 	public static final AimAssistModule AIM_ASSIST = new AimAssistModule();
 	public static final RapidTapModule RAPID_TAP = new RapidTapModule();
+	public static final SnapTapModule SNAP_TAP = new SnapTapModule();
 	public static final NotificationManager NOTIFICATIONS = new NotificationManager();
 
 	private static UtilityXConfig config = new UtilityXConfig();
@@ -165,6 +167,18 @@ public final class UtilityXClient implements ClientModInitializer {
 		}
 	}
 
+	public static void setSnapTapEnabled(boolean enabled) {
+		if (config.snapTapEnabled == enabled) {
+			return;
+		}
+		config.snapTapEnabled = enabled;
+		SNAP_TAP.reset();
+		ConfigManager.save(config);
+		if (config.notificationsEnabled) {
+			NOTIFICATIONS.show(enabled ? "Snap Tap enabled" : "Snap Tap disabled", config.notificationDurationMs);
+		}
+	}
+
 	public static void setRapidTapEnabled(boolean enabled) {
 		if (config.rapidTapEnabled == enabled) {
 			return;
@@ -183,5 +197,6 @@ public final class UtilityXClient implements ClientModInitializer {
 		AUTO_CLICKER.reset();
 		AIM_ASSIST.reset();
 		RAPID_TAP.reset();
+		SNAP_TAP.reset();
 	}
 }
