@@ -43,6 +43,15 @@ public class UtilityXScreen extends Screen {
 			"instantly, ignoring strength.",
 			"Range and FOV still apply.",
 	};
+	private static final String[] RAPID_TAP_HINTS = {
+			"V toggles rapid tap.",
+			"A/D and W/S behave like snap tap:",
+			"the key you press last wins at once.",
+			"Let go of it while the other key is",
+			"still held and that key takes over",
+			"again with no release delay.",
+			"Binding keys are never changed.",
+	};
 
 	private final List<Runnable> refreshers = new ArrayList<>();
 	private final List<SliderBinding> sliderBindings = new ArrayList<>();
@@ -50,7 +59,7 @@ public class UtilityXScreen extends Screen {
 
 	private KeyBinding listeningBinding;
 	private boolean updatingFields;
-	/** 0 = Eagle and Auto Clicker, 1 = Aim Assist. */
+	/** 0 = Eagle and Auto Clicker, 1 = Aim Assist, 2 = Rapid Tap. */
 	private int page;
 
 	private int leftX;
@@ -78,16 +87,16 @@ public class UtilityXScreen extends Screen {
 		this.onMessageLabelY = 0;
 		this.offMessageLabelY = 0;
 
-		if (this.page == 0) {
-			buildMainPage(config);
-		} else {
-			buildAimPage(config);
+		switch (this.page) {
+			case 0 -> buildMainPage(config);
+			case 1 -> buildAimPage(config);
+			default -> buildRapidTapPage(config);
 		}
 
 		this.addDrawableChild(ButtonWidget.builder(
-				Text.literal(this.page == 0 ? "Aim Assist >" : "< Back"),
+				Text.literal(navLabel()),
 				button -> {
-					this.page = 1 - this.page;
+					this.page = (this.page + 1) % 3;
 					this.clearAndInit();
 				}).position(6, 8).width(92).build());
 
@@ -234,6 +243,25 @@ public class UtilityXScreen extends Screen {
 		y += ROW_STEP;
 		addKeybindButton(this.leftX, y, "Aim key", UtilityXClient.aimKey());
 		addKeybindButton(this.leftX, this.footerY, "Menu key", UtilityXClient.menuKey());
+	}
+
+	private void buildRapidTapPage(UtilityXConfig config) {
+		int y = ROW_TOP;
+		addToggle(this.leftX, y, "Rapid Tap",
+				() -> config.rapidTapEnabled,
+				UtilityXClient::setRapidTapEnabled,
+				"Snap tap for the movement keys: when A and D, or W and S, are held together, only the key pressed last moves you. Default key V.");
+		y += ROW_STEP;
+		addKeybindButton(this.leftX, y, "Rapid Tap key", UtilityXClient.rapidTapKey());
+		addKeybindButton(this.leftX, this.footerY, "Menu key", UtilityXClient.menuKey());
+	}
+
+	private String navLabel() {
+		return switch (this.page) {
+			case 0 -> "Aim Assist >";
+			case 1 -> "Rapid Tap >";
+			default -> "< Main";
+		};
 	}
 
 	private void addToggle(int x, int y, String label, Supplier<Boolean> getter, Consumer<Boolean> setter, String description) {
@@ -432,13 +460,23 @@ public class UtilityXScreen extends Screen {
 			context.drawText(this.textRenderer, "Auto Clicker", this.rightX, 38, ACCENT_COLOR, false);
 			context.drawText(this.textRenderer, "ON message", this.leftX + 2, this.onMessageLabelY + 6, MUTED_COLOR, false);
 			context.drawText(this.textRenderer, "OFF message", this.leftX + 2, this.offMessageLabelY + 6, MUTED_COLOR, false);
-		} else {
+		} else if (this.page == 1) {
 			context.drawCenteredTextWithShadow(this.textRenderer, "Smooth aim assist and aimbot",
 					this.width / 2, 26, MUTED_COLOR);
 			context.drawText(this.textRenderer, "Aim Assist", this.leftX, 38, ACCENT_COLOR, false);
 			context.drawText(this.textRenderer, "How it behaves", this.rightX, 38, ACCENT_COLOR, false);
 			int line = 52;
 			for (String hint : AIM_HINTS) {
+				context.drawText(this.textRenderer, hint, this.rightX, line, MUTED_COLOR, false);
+				line += 12;
+			}
+		} else {
+			context.drawCenteredTextWithShadow(this.textRenderer, "Rapid tap - snap tap for movement keys",
+					this.width / 2, 26, MUTED_COLOR);
+			context.drawText(this.textRenderer, "Rapid Tap", this.leftX, 38, ACCENT_COLOR, false);
+			context.drawText(this.textRenderer, "How it behaves", this.rightX, 38, ACCENT_COLOR, false);
+			int line = 52;
+			for (String hint : RAPID_TAP_HINTS) {
 				context.drawText(this.textRenderer, hint, this.rightX, line, MUTED_COLOR, false);
 				line += 12;
 			}

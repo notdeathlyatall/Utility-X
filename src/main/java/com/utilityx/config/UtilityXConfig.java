@@ -33,6 +33,9 @@ public final class UtilityXConfig {
 	public int rightMinCps = 5;
 	public int rightMaxCps = 10;
 
+	// Rapid tap
+	public boolean rapidTapEnabled = false;
+
 	// Aim assist
 	public boolean aimAssistEnabled = false;
 	public boolean aimbotMode = false;

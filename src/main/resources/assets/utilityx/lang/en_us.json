@@ -2,5 +2,6 @@
 	"key.category.utilityx.main": "UtilityX",
 	"key.utilityx.eagle": "Toggle Eagle",
 	"key.utilityx.menu": "Open UtilityX Menu",
-	"key.utilityx.aim": "Toggle Aim Assist"
+	"key.utilityx.aim": "Toggle Aim Assist",
+	"key.utilityx.rapidtap": "Toggle Rapid Tap"
 }
