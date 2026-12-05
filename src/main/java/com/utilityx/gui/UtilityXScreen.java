@@ -162,7 +162,7 @@ public class UtilityXScreen extends Screen {
 					config.setLeftMinCps(value);
 					ConfigManager.requestSave();
 				},
-				"Left-click rate the ladder starts at and eases back to. Drag the slider or type a number and press Enter. Cannot be higher than the left maximum.");
+				"Left-click rate the ladder starts at and eases back to. Drag the slider or type a number and press Enter. Cannot be higher than the left maximum. One click is handed to the game per tick at most, so 20 CPS is the fastest the game can register.");
 		ry += ROW_STEP;
 		addCpsRow(this.rightX, ry, "Left max",
 				() -> config.leftMaxCps,
@@ -170,7 +170,7 @@ public class UtilityXScreen extends Screen {
 					config.setLeftMaxCps(value);
 					ConfigManager.requestSave();
 				},
-				"Peak left-click rate: the ladder climbs here one CPS at a time, then drops by 1-2 CPS. Drag the slider or type a number and press Enter. Cannot be lower than the left minimum.");
+				"Peak left-click rate: the ladder climbs here one CPS at a time, then drops by 1-2 CPS. Drag the slider or type a number and press Enter. Cannot be lower than the left minimum. Each left click is delivered as one attack or swing, so this is the rate the server sees.");
 		ry += ROW_STEP;
 		addToggle(this.rightX, ry, "Right click",
 				() -> config.rightClickEnabled,

@@ -101,6 +101,7 @@ public final class UtilityXClient implements ClientModInitializer {
 			setRapidTapEnabled(!config.rapidTapEnabled);
 		}
 
+		AUTO_CLICKER.tick();
 		NOTIFICATIONS.tick();
 		ConfigManager.flush(config);
 

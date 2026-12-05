@@ -2,6 +2,7 @@ package com.utilityx.module;
 
 import com.utilityx.UtilityXClient;
 import com.utilityx.config.UtilityXConfig;
+import com.utilityx.mixin.MinecraftClientAccessor;
 import com.utilityx.mixin.MouseAccessor;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.Mouse;
@@ -23,6 +24,13 @@ import java.util.Random;
  * item cooldowns and server validation behave exactly as they do for a physical
  * mouse. Nothing is sent to the server that a real click would not send.</p>
  *
+ * <p>Clicks are handed over at most once per client tick, because that is where the
+ * game drains queued clicks ({@code handleInputEvents}) and every press past the
+ * first one in a tick would be thrown away. Right before the tick the vanilla
+ * miss-swing timer ({@code attackCooldown}, 10 ticks after a swing that hit nothing)
+ * is cleared for the left button, so each generated click becomes one attack or
+ * swing for the server instead of the two per second the timer would allow.
+ *
  * <p>The rate follows an ordered ladder instead of jumping around at random: while
  * a button is held it climbs from the configured minimum to the maximum one CPS per
  * step (10, 11, 12 ... 16), then eases back down in steps of only one or two CPS and
@@ -41,8 +49,15 @@ public final class AutoClickerModule {
 	private static final int MAX_RAMP_STEPS_PER_FRAME = 8;
 
 	private final Random random = new Random();
+	/** Increments once per client tick; used to allow one click per tick. */
+	private long tickSerial;
 	private final Clicker left = new Clicker(GLFW.GLFW_MOUSE_BUTTON_LEFT);
 	private final Clicker right = new Clicker(GLFW.GLFW_MOUSE_BUTTON_RIGHT);
+
+	/** Called once per client tick, after the tick has processed its input. */
+	public void tick() {
+		this.tickSerial++;
+	}
 
 	/** Clears timers and ladder state; the next hold starts again at the minimum CPS. */
 	public void reset() {
@@ -102,8 +117,11 @@ public final class AutoClickerModule {
 		}
 		clicker.ramp(now, low, high, this.random);
 
-		if (now >= clicker.nextClick) {
+		// One click per tick: the game drains the queued presses only once per tick and
+		// drops the rest, so a second click in the same tick would never be registered.
+		if (now >= clicker.nextClick && clicker.lastClickSerial != this.tickSerial) {
 			click(client, clicker.button);
+			clicker.lastClickSerial = this.tickSerial;
 			clicker.nextClick = now + nextInterval(clicker.cps, low, high);
 		}
 	}
@@ -130,6 +148,13 @@ public final class AutoClickerModule {
 		// it does not queue another click.
 		if (isButtonDown(client, button)) {
 			KeyBinding.setKeyPressed(InputUtil.Type.MOUSE.createFromCode(button), true);
+		}
+
+		if (button == GLFW.GLFW_MOUSE_BUTTON_LEFT) {
+			// Vanilla stops attacking for 10 ticks after a swing that hit nothing, which
+			// would cut a 20 CPS setting down to 2 swings per second for the server.
+			// Clearing the timer now lets the click just queued be processed by the tick.
+			((MinecraftClientAccessor) client).utilityx$setAttackCooldown(0);
 		}
 	}
 
@@ -160,6 +185,7 @@ public final class AutoClickerModule {
 		private double cps;
 		private long nextRamp;
 		private long nextClick;
+		private long lastClickSerial = -1L;
 
 		private Clicker(int button) {
 			this.button = button;
@@ -201,6 +227,7 @@ public final class AutoClickerModule {
 
 		private void reset() {
 			this.started = false;
+			this.lastClickSerial = -1L;
 			this.climbing = true;
 			this.cps = 0.0D;
 			this.nextRamp = 0L;
