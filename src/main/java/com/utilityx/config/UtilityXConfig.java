@@ -10,6 +10,12 @@ public final class UtilityXConfig {
 	public static final int MAX_CPS = 20;
 	public static final int MIN_NOTIFY_DURATION = 250;
 	public static final int MAX_NOTIFY_DURATION = 10000;
+	public static final int MIN_AIM_STRENGTH = 1;
+	public static final int MAX_AIM_STRENGTH = 100;
+	public static final int MIN_AIM_RANGE = 3;
+	public static final int MAX_AIM_RANGE = 32;
+	public static final int MIN_AIM_FOV = 10;
+	public static final int MAX_AIM_FOV = 360;
 
 	// Eagle
 	public boolean eagleEnabled = false;
@@ -26,6 +32,13 @@ public final class UtilityXConfig {
 	public boolean rightClickEnabled = true;
 	public int rightMinCps = 5;
 	public int rightMaxCps = 10;
+
+	// Aim assist
+	public boolean aimAssistEnabled = false;
+	public boolean aimbotMode = false;
+	public int aimAssistStrength = 55;
+	public int aimAssistRange = 8;
+	public int aimAssistFov = 90;
 
 	public void setEagleOnMessage(String message) {
 		this.eagleOnMessage = sanitiseMessage(message, "Eagle enabled");
@@ -67,6 +80,18 @@ public final class UtilityXConfig {
 		}
 	}
 
+	public void setAimAssistStrength(int strength) {
+		this.aimAssistStrength = clamp(strength, MIN_AIM_STRENGTH, MAX_AIM_STRENGTH);
+	}
+
+	public void setAimAssistRange(int range) {
+		this.aimAssistRange = clamp(range, MIN_AIM_RANGE, MAX_AIM_RANGE);
+	}
+
+	public void setAimAssistFov(int fov) {
+		this.aimAssistFov = clamp(fov, MIN_AIM_FOV, MAX_AIM_FOV);
+	}
+
 	/**
 	 * Forces every field into a safe range. Also repairs partially written or
 	 * hand-edited config files.
@@ -87,6 +112,10 @@ public final class UtilityXConfig {
 		if (this.rightMaxCps < this.rightMinCps) {
 			this.rightMaxCps = this.rightMinCps;
 		}
+
+		this.aimAssistStrength = clamp(this.aimAssistStrength, MIN_AIM_STRENGTH, MAX_AIM_STRENGTH);
+		this.aimAssistRange = clamp(this.aimAssistRange, MIN_AIM_RANGE, MAX_AIM_RANGE);
+		this.aimAssistFov = clamp(this.aimAssistFov, MIN_AIM_FOV, MAX_AIM_FOV);
 	}
 
 	private static String sanitiseMessage(String message, String fallback) {

@@ -4,6 +4,7 @@ import com.utilityx.config.ConfigManager;
 import com.utilityx.config.UtilityXConfig;
 import com.utilityx.gui.UtilityXScreen;
 import com.utilityx.hud.NotificationManager;
+import com.utilityx.module.AimAssistModule;
 import com.utilityx.module.AutoClickerModule;
 import com.utilityx.module.EagleModule;
 import net.fabricmc.api.ClientModInitializer;
@@ -26,14 +27,17 @@ public final class UtilityXClient implements ClientModInitializer {
 
 	private static final int DEFAULT_EAGLE_KEY = GLFW.GLFW_KEY_B;
 	private static final int DEFAULT_MENU_KEY = GLFW.GLFW_KEY_RIGHT_SHIFT;
+	private static final int DEFAULT_AIM_KEY = GLFW.GLFW_KEY_N;
 
 	public static final EagleModule EAGLE = new EagleModule();
 	public static final AutoClickerModule AUTO_CLICKER = new AutoClickerModule();
+	public static final AimAssistModule AIM_ASSIST = new AimAssistModule();
 	public static final NotificationManager NOTIFICATIONS = new NotificationManager();
 
 	private static UtilityXConfig config = new UtilityXConfig();
 	private static KeyBinding eagleKey;
 	private static KeyBinding menuKey;
+	private static KeyBinding aimKey;
 
 	public static UtilityXConfig config() {
 		return config;
@@ -47,6 +51,10 @@ public final class UtilityXClient implements ClientModInitializer {
 		return menuKey;
 	}
 
+	public static KeyBinding aimKey() {
+		return aimKey;
+	}
+
 	@Override
 	public void onInitializeClient() {
 		config = ConfigManager.load();
@@ -56,6 +64,8 @@ public final class UtilityXClient implements ClientModInitializer {
 				new KeyBinding("key.utilityx.eagle", InputUtil.Type.KEYSYM, DEFAULT_EAGLE_KEY, category));
 		menuKey = KeyBindingHelper.registerKeyBinding(
 				new KeyBinding("key.utilityx.menu", InputUtil.Type.KEYSYM, DEFAULT_MENU_KEY, category));
+		aimKey = KeyBindingHelper.registerKeyBinding(
+				new KeyBinding("key.utilityx.aim", InputUtil.Type.KEYSYM, DEFAULT_AIM_KEY, category));
 
 		ClientTickEvents.START_CLIENT_TICK.register(EAGLE::tick);
 		ClientTickEvents.END_CLIENT_TICK.register(this::onEndTick);
@@ -73,6 +83,9 @@ public final class UtilityXClient implements ClientModInitializer {
 		}
 		while (menuKey.wasPressed()) {
 			openConfigScreen(client);
+		}
+		while (aimKey.wasPressed()) {
+			setAimAssistEnabled(!config.aimAssistEnabled);
 		}
 
 		NOTIFICATIONS.tick();
@@ -125,9 +138,23 @@ public final class UtilityXClient implements ClientModInitializer {
 		}
 	}
 
+	public static void setAimAssistEnabled(boolean enabled) {
+		if (config.aimAssistEnabled == enabled) {
+			return;
+		}
+		config.aimAssistEnabled = enabled;
+		AIM_ASSIST.reset();
+		ConfigManager.save(config);
+		if (config.notificationsEnabled) {
+			String mode = config.aimbotMode ? "Aimbot" : "Aim Assist";
+			NOTIFICATIONS.show(enabled ? mode + " enabled" : mode + " disabled", config.notificationDurationMs);
+		}
+	}
+
 	/** Drops every temporary input state the mod may be holding. */
 	public static void resetInputState() {
 		EAGLE.reset();
 		AUTO_CLICKER.reset();
+		AIM_ASSIST.reset();
 	}
 }

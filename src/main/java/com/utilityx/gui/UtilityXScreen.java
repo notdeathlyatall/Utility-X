@@ -34,6 +34,15 @@ public class UtilityXScreen extends Screen {
 	private static final int TEXT_COLOR = 0xFFFFFFFF;
 	private static final int MUTED_COLOR = 0xFFA0A0A0;
 	private static final int ACCENT_COLOR = 0xFFFFD37F;
+	private static final String[] AIM_HINTS = {
+			"N toggles aim assist.",
+			"Any living entity you can see",
+			"can be targeted: players, mobs.",
+			"Strength: higher = faster aim.",
+			"In aimbot mode the view locks",
+			"instantly, ignoring strength.",
+			"Range and FOV still apply.",
+	};
 
 	private final List<Runnable> refreshers = new ArrayList<>();
 	private final List<SliderBinding> sliderBindings = new ArrayList<>();
@@ -41,6 +50,8 @@ public class UtilityXScreen extends Screen {
 
 	private KeyBinding listeningBinding;
 	private boolean updatingFields;
+	/** 0 = Eagle and Auto Clicker, 1 = Aim Assist. */
+	private int page;
 
 	private int leftX;
 	private int rightX;
@@ -64,7 +75,31 @@ public class UtilityXScreen extends Screen {
 		this.leftX = this.width / 2 - COLUMN_WIDTH - 6;
 		this.rightX = this.width / 2 + 6;
 		this.footerY = Math.min(this.height - 26, ROW_TOP + 7 * ROW_STEP + 8);
+		this.onMessageLabelY = 0;
+		this.offMessageLabelY = 0;
 
+		if (this.page == 0) {
+			buildMainPage(config);
+		} else {
+			buildAimPage(config);
+		}
+
+		this.addDrawableChild(ButtonWidget.builder(
+				Text.literal(this.page == 0 ? "Aim Assist >" : "< Back"),
+				button -> {
+					this.page = 1 - this.page;
+					this.clearAndInit();
+				}).position(6, 8).width(92).build());
+
+		this.addDrawableChild(ButtonWidget.builder(Text.literal("Done"), button -> this.close())
+				.position(this.rightX, this.footerY)
+				.width(COLUMN_WIDTH)
+				.build());
+
+		refreshAll();
+	}
+
+	private void buildMainPage(UtilityXConfig config) {
 		int y = ROW_TOP;
 		addToggle(this.leftX, y, "Eagle",
 				() -> config.eagleEnabled,
@@ -153,12 +188,52 @@ public class UtilityXScreen extends Screen {
 				"Peak right-click rate: the ladder climbs here one CPS at a time, then drops by 1-2 CPS. Drag the slider or type a number and press Enter. Cannot be lower than the right minimum.");
 
 		addKeybindButton(this.leftX, this.footerY, "Menu key", UtilityXClient.menuKey());
-		this.addDrawableChild(ButtonWidget.builder(Text.literal("Done"), button -> this.close())
-				.position(this.rightX, this.footerY)
-				.width(COLUMN_WIDTH)
-				.build());
+	}
 
-		refreshAll();
+	private void buildAimPage(UtilityXConfig config) {
+		int y = ROW_TOP;
+		addToggle(this.leftX, y, "Aim Assist",
+				() -> config.aimAssistEnabled,
+				UtilityXClient::setAimAssistEnabled,
+				"Smoothly turn the view towards the closest player or mob in range and inside the field of view. Default key N.");
+		y += ROW_STEP;
+		addToggle(this.leftX, y, "Aimbot mode",
+				() -> config.aimbotMode,
+				enabled -> {
+					config.aimbotMode = enabled;
+					ConfigManager.requestSave();
+				},
+				"ON: the view locks onto the target instantly and ignores the strength. OFF: the view eases towards the target at the chosen strength.");
+		y += ROW_STEP;
+		addSlider(this.leftX, y, UtilityXConfig.MIN_AIM_STRENGTH, UtilityXConfig.MAX_AIM_STRENGTH, 1,
+				() -> config.aimAssistStrength,
+				value -> {
+					config.setAimAssistStrength(value);
+					ConfigManager.requestSave();
+				},
+				value -> "Strength: " + value,
+				"How fast the view eases towards a target: low is very gentle, high closes the angle quickly. Aimbot mode ignores this.");
+		y += ROW_STEP;
+		addSlider(this.leftX, y, UtilityXConfig.MIN_AIM_RANGE, UtilityXConfig.MAX_AIM_RANGE, 1,
+				() -> config.aimAssistRange,
+				value -> {
+					config.setAimAssistRange(value);
+					ConfigManager.requestSave();
+				},
+				value -> "Range: " + value + " blocks",
+				"Targets further away than this are ignored, in both aim assist and aimbot mode.");
+		y += ROW_STEP;
+		addSlider(this.leftX, y, UtilityXConfig.MIN_AIM_FOV, UtilityXConfig.MAX_AIM_FOV, 5,
+				() -> config.aimAssistFov,
+				value -> {
+					config.setAimAssistFov(value);
+					ConfigManager.requestSave();
+				},
+				value -> "FOV: " + value + " deg",
+				"Only targets inside this cone in front of the crosshair are picked. 360 covers every direction.");
+		y += ROW_STEP;
+		addKeybindButton(this.leftX, y, "Aim key", UtilityXClient.aimKey());
+		addKeybindButton(this.leftX, this.footerY, "Menu key", UtilityXClient.menuKey());
 	}
 
 	private void addToggle(int x, int y, String label, Supplier<Boolean> getter, Consumer<Boolean> setter, String description) {
@@ -350,12 +425,24 @@ public class UtilityXScreen extends Screen {
 		super.render(context, mouseX, mouseY, deltaTicks);
 
 		context.drawCenteredTextWithShadow(this.textRenderer, this.title, this.width / 2, 14, TEXT_COLOR);
-		context.drawCenteredTextWithShadow(this.textRenderer, "Eagle edge protection & humanized auto clicker",
-				this.width / 2, 26, MUTED_COLOR);
-		context.drawText(this.textRenderer, "Eagle", this.leftX, 38, ACCENT_COLOR, false);
-		context.drawText(this.textRenderer, "Auto Clicker", this.rightX, 38, ACCENT_COLOR, false);
-		context.drawText(this.textRenderer, "ON message", this.leftX + 2, this.onMessageLabelY + 6, MUTED_COLOR, false);
-		context.drawText(this.textRenderer, "OFF message", this.leftX + 2, this.offMessageLabelY + 6, MUTED_COLOR, false);
+		if (this.page == 0) {
+			context.drawCenteredTextWithShadow(this.textRenderer, "Eagle edge protection & humanized auto clicker",
+					this.width / 2, 26, MUTED_COLOR);
+			context.drawText(this.textRenderer, "Eagle", this.leftX, 38, ACCENT_COLOR, false);
+			context.drawText(this.textRenderer, "Auto Clicker", this.rightX, 38, ACCENT_COLOR, false);
+			context.drawText(this.textRenderer, "ON message", this.leftX + 2, this.onMessageLabelY + 6, MUTED_COLOR, false);
+			context.drawText(this.textRenderer, "OFF message", this.leftX + 2, this.offMessageLabelY + 6, MUTED_COLOR, false);
+		} else {
+			context.drawCenteredTextWithShadow(this.textRenderer, "Smooth aim assist and aimbot",
+					this.width / 2, 26, MUTED_COLOR);
+			context.drawText(this.textRenderer, "Aim Assist", this.leftX, 38, ACCENT_COLOR, false);
+			context.drawText(this.textRenderer, "How it behaves", this.rightX, 38, ACCENT_COLOR, false);
+			int line = 52;
+			for (String hint : AIM_HINTS) {
+				context.drawText(this.textRenderer, hint, this.rightX, line, MUTED_COLOR, false);
+				line += 12;
+			}
+		}
 	}
 
 	@Override
