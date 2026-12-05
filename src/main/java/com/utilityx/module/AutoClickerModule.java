@@ -69,20 +69,28 @@ public final class AutoClickerModule {
 		}
 
 		long now = System.nanoTime();
-		// Vanilla ignores attack/use while an item is in use; mirror that so eating,
-		// drinking or blocking is never interrupted by generated clicks.
+		// Holding the use button (blocking with a shield, eating, a 1.21.11 spear
+		// charge, right-clicking an item) only pauses the use button itself. The
+		// attack button keeps its own ladder and its own timer, exactly like a real
+		// mouse where holding right click never stops left clicks from arriving.
 		boolean usingItem = client.player.isUsingItem();
 		handleButton(client, this.left, config.leftClickEnabled,
-				config.leftMinCps, config.leftMaxCps, now, usingItem);
+				config.leftMinCps, config.leftMaxCps, now, false);
 		handleButton(client, this.right, config.rightClickEnabled,
 				config.rightMinCps, config.rightMaxCps, now, usingItem);
 	}
 
 	private void handleButton(MinecraftClient client, Clicker clicker, boolean enabled,
-			int minCps, int maxCps, long now, boolean usingItem) {
-		if (!enabled || usingItem || !isButtonDown(client, clicker.button)) {
-			// Button released (or we must not click): stop immediately and drop the state.
+			int minCps, int maxCps, long now, boolean blocked) {
+		if (!isButtonDown(client, clicker.button)) {
+			// Released: stop immediately and drop the state so the next hold starts
+			// again from the minimum CPS.
 			clicker.reset();
+			return;
+		}
+		if (!enabled || blocked) {
+			// Paused, not released: keep the ladder and timers so the rate carries on
+			// where it left off instead of restarting at the minimum.
 			return;
 		}
 
