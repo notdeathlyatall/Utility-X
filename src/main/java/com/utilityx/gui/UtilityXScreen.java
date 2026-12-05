@@ -1,0 +1,297 @@
+package com.utilityx.gui;
+
+import com.utilityx.UtilityXClient;
+import com.utilityx.config.ConfigManager;
+import com.utilityx.config.UtilityXConfig;
+import net.minecraft.client.gui.DrawContext;
+import net.minecraft.client.gui.screen.Screen;
+import net.minecraft.client.gui.tooltip.Tooltip;
+import net.minecraft.client.gui.widget.ButtonWidget;
+import net.minecraft.client.gui.widget.TextFieldWidget;
+import net.minecraft.client.input.KeyInput;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.util.InputUtil;
+import net.minecraft.text.Text;
+import org.lwjgl.glfw.GLFW;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Consumer;
+import java.util.function.IntConsumer;
+import java.util.function.IntFunction;
+import java.util.function.IntSupplier;
+import java.util.function.Supplier;
+
+/**
+ * Configuration screen for both modules. Every change is written back to the
+ * config immediately (coalesced on disk by {@link ConfigManager}).
+ */
+public class UtilityXScreen extends Screen {
+	private static final int COLUMN_WIDTH = 200;
+	private static final int ROW_STEP = 22;
+	private static final int ROW_TOP = 50;
+	private static final int LABEL_WIDTH = 84;
+	private static final int TEXT_COLOR = 0xFFFFFFFF;
+	private static final int MUTED_COLOR = 0xFFA0A0A0;
+	private static final int ACCENT_COLOR = 0xFFFFD37F;
+
+	private final List<Runnable> refreshers = new ArrayList<>();
+	private final List<SliderBinding> sliderBindings = new ArrayList<>();
+
+	private KeyBinding listeningBinding;
+	private boolean updatingFields;
+
+	private int leftX;
+	private int rightX;
+	private int footerY;
+	private int onMessageLabelY;
+	private int offMessageLabelY;
+
+	public UtilityXScreen() {
+		super(Text.literal("UtilityX"));
+	}
+
+	@Override
+	protected void init() {
+		this.refreshers.clear();
+		this.sliderBindings.clear();
+		this.listeningBinding = null;
+
+		UtilityXConfig config = UtilityXClient.config();
+
+		this.leftX = this.width / 2 - COLUMN_WIDTH - 6;
+		this.rightX = this.width / 2 + 6;
+		this.footerY = Math.min(this.height - 26, ROW_TOP + 7 * ROW_STEP + 8);
+
+		int y = ROW_TOP;
+		addToggle(this.leftX, y, "Eagle",
+				() -> config.eagleEnabled,
+				UtilityXClient::setEagleEnabled,
+				"Automatically crouch near block edges to avoid walking off.");
+		y += ROW_STEP;
+		addToggle(this.leftX, y, "Notifications",
+				() -> config.notificationsEnabled,
+				enabled -> {
+					config.notificationsEnabled = enabled;
+					ConfigManager.requestSave();
+				},
+				"Show a short on-screen message when a module is enabled or disabled.");
+		y += ROW_STEP;
+		addSlider(this.leftX, y, UtilityXConfig.MIN_NOTIFY_DURATION, UtilityXConfig.MAX_NOTIFY_DURATION, 250,
+				() -> config.notificationDurationMs,
+				value -> {
+					config.setNotificationDurationMs(value);
+					ConfigManager.requestSave();
+				},
+				value -> "Duration: " + value + " ms",
+				"How long notifications stay on screen, in milliseconds.");
+		y += ROW_STEP;
+		this.onMessageLabelY = y;
+		addMessageField(this.leftX, y, () -> config.eagleOnMessage, config::setEagleOnMessage,
+				"Message shown when Eagle is enabled.");
+		y += ROW_STEP;
+		this.offMessageLabelY = y;
+		addMessageField(this.leftX, y, () -> config.eagleOffMessage, config::setEagleOffMessage,
+				"Message shown when Eagle is disabled.");
+		y += ROW_STEP;
+		addKeybindButton(this.leftX, y, "Eagle key", UtilityXClient.eagleKey());
+
+		int ry = ROW_TOP;
+		addToggle(this.rightX, ry, "Auto Clicker",
+				() -> config.autoClickerEnabled,
+				UtilityXClient::setAutoClickerEnabled,
+				"Holds a mouse button to generate clicks automatically.");
+		ry += ROW_STEP;
+		addToggle(this.rightX, ry, "Left click",
+				() -> config.leftClickEnabled,
+				enabled -> {
+					config.leftClickEnabled = enabled;
+					ConfigManager.requestSave();
+				},
+				"Generate left clicks while the left mouse button is held.");
+		ry += ROW_STEP;
+		addSlider(this.rightX, ry, UtilityXConfig.MIN_CPS, UtilityXConfig.MAX_CPS, 1,
+				() -> config.leftMinCps,
+				value -> {
+					config.setLeftMinCps(value);
+					ConfigManager.requestSave();
+				},
+				value -> "Left min CPS: " + value,
+				"Lowest left-click rate. Cannot be higher than the left maximum.");
+		ry += ROW_STEP;
+		addSlider(this.rightX, ry, UtilityXConfig.MIN_CPS, UtilityXConfig.MAX_CPS, 1,
+				() -> config.leftMaxCps,
+				value -> {
+					config.setLeftMaxCps(value);
+					ConfigManager.requestSave();
+				},
+				value -> "Left max CPS: " + value,
+				"Highest left-click rate. Cannot be lower than the left minimum.");
+		ry += ROW_STEP;
+		addToggle(this.rightX, ry, "Right click",
+				() -> config.rightClickEnabled,
+				enabled -> {
+					config.rightClickEnabled = enabled;
+					ConfigManager.requestSave();
+				},
+				"Generate right clicks while the right mouse button is held.");
+		ry += ROW_STEP;
+		addSlider(this.rightX, ry, UtilityXConfig.MIN_CPS, UtilityXConfig.MAX_CPS, 1,
+				() -> config.rightMinCps,
+				value -> {
+					config.setRightMinCps(value);
+					ConfigManager.requestSave();
+				},
+				value -> "Right min CPS: " + value,
+				"Lowest right-click rate. Cannot be higher than the right maximum.");
+		ry += ROW_STEP;
+		addSlider(this.rightX, ry, UtilityXConfig.MIN_CPS, UtilityXConfig.MAX_CPS, 1,
+				() -> config.rightMaxCps,
+				value -> {
+					config.setRightMaxCps(value);
+					ConfigManager.requestSave();
+				},
+				value -> "Right max CPS: " + value,
+				"Highest right-click rate. Cannot be lower than the right minimum.");
+
+		addKeybindButton(this.leftX, this.footerY, "Menu key", UtilityXClient.menuKey());
+		this.addDrawableChild(ButtonWidget.builder(Text.literal("Done"), button -> this.close())
+				.position(this.rightX, this.footerY)
+				.width(COLUMN_WIDTH)
+				.build());
+
+		refreshAll();
+	}
+
+	private void addToggle(int x, int y, String label, Supplier<Boolean> getter, Consumer<Boolean> setter, String description) {
+		ButtonWidget button = ButtonWidget.builder(toggleText(label, getter.get()), pressed -> {
+			setter.accept(!getter.get());
+			refreshAll();
+		}).position(x, y).width(COLUMN_WIDTH).build();
+		button.setTooltip(Tooltip.of(Text.literal(description)));
+		this.addDrawableChild(button);
+		this.refreshers.add(() -> button.setMessage(toggleText(label, getter.get())));
+	}
+
+	private void addSlider(int x, int y, int min, int max, int step, IntSupplier getter, IntConsumer setter,
+			IntFunction<String> formatter, String description) {
+		int initial = getter.getAsInt();
+		ValueSlider slider = new ValueSlider(x, y, COLUMN_WIDTH, 20, formatter.apply(initial), min, max, step,
+				initial, formatter, value -> {
+					setter.accept(value);
+					refreshValues();
+				});
+		slider.setTooltip(Tooltip.of(Text.literal(description)));
+		this.addDrawableChild(slider);
+		this.sliderBindings.add(new SliderBinding(slider, getter));
+	}
+
+	private void addMessageField(int x, int y, Supplier<String> getter, Consumer<String> setter, String description) {
+		TextFieldWidget field = new TextFieldWidget(this.textRenderer, x + LABEL_WIDTH + 2, y,
+				COLUMN_WIDTH - LABEL_WIDTH - 2, 20, Text.literal(description));
+		field.setMaxLength(64);
+		field.setText(getter.get());
+		field.setChangedListener(value -> {
+			if (this.updatingFields) {
+				return;
+			}
+			setter.accept(value);
+			ConfigManager.requestSave();
+		});
+		field.setTooltip(Tooltip.of(Text.literal(description)));
+		this.addDrawableChild(field);
+		this.refreshers.add(() -> {
+			String current = getter.get();
+			if (!field.getText().equals(current)) {
+				this.updatingFields = true;
+				field.setText(current);
+				this.updatingFields = false;
+			}
+		});
+	}
+
+	private void addKeybindButton(int x, int y, String label, KeyBinding binding) {
+		ButtonWidget button = ButtonWidget.builder(Text.empty(), pressed -> {
+			this.listeningBinding = binding;
+			refreshAll();
+		}).position(x, y).width(COLUMN_WIDTH).build();
+		button.setTooltip(Tooltip.of(Text.literal(
+				"Click, then press a key to rebind. Delete or Backspace unbinds, Escape cancels.")));
+		this.addDrawableChild(button);
+		this.refreshers.add(() -> button.setMessage(Text.literal(keybindLabel(label, binding))));
+	}
+
+	private String keybindLabel(String label, KeyBinding binding) {
+		if (this.listeningBinding == binding) {
+			return label + ": press a key (Esc cancels)";
+		}
+		String key = binding.isUnbound() ? "Unbound" : binding.getBoundKeyLocalizedText().getString();
+		return label + ": " + key;
+	}
+
+	private static Text toggleText(String label, boolean enabled) {
+		return Text.literal(label + ": " + (enabled ? "ON" : "OFF"));
+	}
+
+	private void refreshAll() {
+		for (Runnable refresher : this.refreshers) {
+			refresher.run();
+		}
+		refreshValues();
+	}
+
+	private void refreshValues() {
+		for (SliderBinding binding : this.sliderBindings) {
+			binding.slider().syncFrom(binding.getter().getAsInt());
+		}
+	}
+
+	@Override
+	public boolean keyPressed(KeyInput input) {
+		KeyBinding binding = this.listeningBinding;
+		if (binding != null) {
+			int keyCode = input.key();
+			if (keyCode == GLFW.GLFW_KEY_ESCAPE) {
+				this.listeningBinding = null;
+				refreshAll();
+				return true;
+			}
+			if (keyCode == GLFW.GLFW_KEY_DELETE || keyCode == GLFW.GLFW_KEY_BACKSPACE) {
+				binding.setBoundKey(InputUtil.UNKNOWN_KEY);
+			} else {
+				binding.setBoundKey(InputUtil.Type.KEYSYM.createFromCode(keyCode));
+			}
+			if (this.client != null) {
+				this.client.options.write();
+			}
+			ConfigManager.save(UtilityXClient.config());
+			this.listeningBinding = null;
+			refreshAll();
+			return true;
+		}
+		return super.keyPressed(input);
+	}
+
+	@Override
+	public void render(DrawContext context, int mouseX, int mouseY, float deltaTicks) {
+		this.renderBackground(context, mouseX, mouseY, deltaTicks);
+		super.render(context, mouseX, mouseY, deltaTicks);
+
+		context.drawCenteredTextWithShadow(this.textRenderer, this.title, this.width / 2, 14, TEXT_COLOR);
+		context.drawCenteredTextWithShadow(this.textRenderer, "Eagle edge protection & humanized auto clicker",
+				this.width / 2, 26, MUTED_COLOR);
+		context.drawText(this.textRenderer, "Eagle", this.leftX, 38, ACCENT_COLOR, false);
+		context.drawText(this.textRenderer, "Auto Clicker", this.rightX, 38, ACCENT_COLOR, false);
+		context.drawText(this.textRenderer, "ON message", this.leftX + 2, this.onMessageLabelY + 6, MUTED_COLOR, false);
+		context.drawText(this.textRenderer, "OFF message", this.leftX + 2, this.offMessageLabelY + 6, MUTED_COLOR, false);
+	}
+
+	@Override
+	public void removed() {
+		ConfigManager.save(UtilityXClient.config());
+		super.removed();
+	}
+
+	private record SliderBinding(ValueSlider slider, IntSupplier getter) {
+	}
+}

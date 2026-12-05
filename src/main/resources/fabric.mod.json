@@ -1,0 +1,29 @@
+{
+	"schemaVersion": 1,
+	"id": "utilityx",
+	"version": "${version}",
+	"name": "UtilityX",
+	"description": "Lightweight client-side utility mod: Eagle edge protection and a humanized auto clicker for both mouse buttons.",
+	"authors": [
+		"UtilityX"
+	],
+	"license": "MIT",
+	"environment": "client",
+	"entrypoints": {
+		"client": [
+			"com.utilityx.UtilityXClient"
+		]
+	},
+	"mixins": [
+		{
+			"config": "utilityx.mixins.json",
+			"environment": "client"
+		}
+	],
+	"depends": {
+		"fabricloader": ">=0.17.0",
+		"minecraft": "~1.21.11",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}

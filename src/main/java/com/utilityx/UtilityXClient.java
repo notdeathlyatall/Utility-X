@@ -1,0 +1,134 @@
+package com.utilityx;
+
+import com.utilityx.config.ConfigManager;
+import com.utilityx.config.UtilityXConfig;
+import com.utilityx.gui.UtilityXScreen;
+import com.utilityx.hud.NotificationManager;
+import com.utilityx.module.AutoClickerModule;
+import com.utilityx.module.EagleModule;
+import net.fabricmc.api.ClientModInitializer;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.option.KeyBinding;
+import net.minecraft.client.util.InputUtil;
+import net.minecraft.util.Identifier;
+import org.lwjgl.glfw.GLFW;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+public final class UtilityXClient implements ClientModInitializer {
+	public static final String MOD_ID = "utilityx";
+	public static final Logger LOGGER = LoggerFactory.getLogger("UtilityX");
+
+	private static final int DEFAULT_EAGLE_KEY = GLFW.GLFW_KEY_B;
+	private static final int DEFAULT_MENU_KEY = GLFW.GLFW_KEY_RIGHT_SHIFT;
+
+	public static final EagleModule EAGLE = new EagleModule();
+	public static final AutoClickerModule AUTO_CLICKER = new AutoClickerModule();
+	public static final NotificationManager NOTIFICATIONS = new NotificationManager();
+
+	private static UtilityXConfig config = new UtilityXConfig();
+	private static KeyBinding eagleKey;
+	private static KeyBinding menuKey;
+
+	public static UtilityXConfig config() {
+		return config;
+	}
+
+	public static KeyBinding eagleKey() {
+		return eagleKey;
+	}
+
+	public static KeyBinding menuKey() {
+		return menuKey;
+	}
+
+	@Override
+	public void onInitializeClient() {
+		config = ConfigManager.load();
+
+		KeyBinding.Category category = KeyBinding.Category.create(Identifier.of(MOD_ID, "main"));
+		eagleKey = KeyBindingHelper.registerKeyBinding(
+				new KeyBinding("key.utilityx.eagle", InputUtil.Type.KEYSYM, DEFAULT_EAGLE_KEY, category));
+		menuKey = KeyBindingHelper.registerKeyBinding(
+				new KeyBinding("key.utilityx.menu", InputUtil.Type.KEYSYM, DEFAULT_MENU_KEY, category));
+
+		ClientTickEvents.START_CLIENT_TICK.register(EAGLE::tick);
+		ClientTickEvents.END_CLIENT_TICK.register(this::onEndTick);
+		ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> resetInputState());
+		ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
+			resetInputState();
+			ConfigManager.save(config);
+		});
+		HudElementRegistry.addLast(Identifier.of(MOD_ID, "notifications"), NOTIFICATIONS::render);
+	}
+
+	private void onEndTick(MinecraftClient client) {
+		while (eagleKey.wasPressed()) {
+			setEagleEnabled(!config.eagleEnabled);
+		}
+		while (menuKey.wasPressed()) {
+			openConfigScreen(client);
+		}
+
+		AUTO_CLICKER.tick(client);
+		NOTIFICATIONS.tick();
+		ConfigManager.flush(config);
+
+		if (client.player == null || client.world == null) {
+			resetInputState();
+		}
+	}
+
+	private static void openConfigScreen(MinecraftClient client) {
+		if (client.currentScreen == null) {
+			client.setScreen(new UtilityXScreen());
+		}
+	}
+
+	/** Used by the mixin while the player's input is being built. */
+	public static boolean shouldForceSneak() {
+		if (!EAGLE.isActive()) {
+			return false;
+		}
+		MinecraftClient client = MinecraftClient.getInstance();
+		return client.player != null
+				&& client.world != null
+				&& client.currentScreen == null
+				&& client.isWindowFocused();
+	}
+
+	public static void setEagleEnabled(boolean enabled) {
+		if (config.eagleEnabled == enabled) {
+			return;
+		}
+		config.eagleEnabled = enabled;
+		EAGLE.reset();
+		ConfigManager.save(config);
+		if (config.notificationsEnabled) {
+			NOTIFICATIONS.show(enabled ? config.eagleOnMessage : config.eagleOffMessage, config.notificationDurationMs);
+		}
+	}
+
+	public static void setAutoClickerEnabled(boolean enabled) {
+		if (config.autoClickerEnabled == enabled) {
+			return;
+		}
+		config.autoClickerEnabled = enabled;
+		AUTO_CLICKER.reset();
+		ConfigManager.save(config);
+		if (config.notificationsEnabled) {
+			NOTIFICATIONS.show(enabled ? "Auto Clicker enabled" : "Auto Clicker disabled", config.notificationDurationMs);
+		}
+	}
+
+	/** Drops every temporary input state the mod may be holding. */
+	public static void resetInputState() {
+		EAGLE.reset();
+		AUTO_CLICKER.reset();
+	}
+}
