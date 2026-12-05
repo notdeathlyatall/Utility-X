@@ -37,6 +37,7 @@ public class UtilityXScreen extends Screen {
 
 	private final List<Runnable> refreshers = new ArrayList<>();
 	private final List<SliderBinding> sliderBindings = new ArrayList<>();
+	private final List<CpsField> cpsFields = new ArrayList<>();
 
 	private KeyBinding listeningBinding;
 	private boolean updatingFields;
@@ -55,6 +56,7 @@ public class UtilityXScreen extends Screen {
 	protected void init() {
 		this.refreshers.clear();
 		this.sliderBindings.clear();
+		this.cpsFields.clear();
 		this.listeningBinding = null;
 
 		UtilityXConfig config = UtilityXClient.config();
@@ -110,23 +112,21 @@ public class UtilityXScreen extends Screen {
 				},
 				"Generate left clicks while the left mouse button is held.");
 		ry += ROW_STEP;
-		addSlider(this.rightX, ry, UtilityXConfig.MIN_CPS, UtilityXConfig.MAX_CPS, 1,
+		addCpsRow(this.rightX, ry, "Left min",
 				() -> config.leftMinCps,
 				value -> {
 					config.setLeftMinCps(value);
 					ConfigManager.requestSave();
 				},
-				value -> "Left min CPS: " + value,
-				"Left-click rate the ladder starts at and eases back to. Cannot be higher than the left maximum.");
+				"Left-click rate the ladder starts at and eases back to. Drag the slider or type a number and press Enter. Cannot be higher than the left maximum.");
 		ry += ROW_STEP;
-		addSlider(this.rightX, ry, UtilityXConfig.MIN_CPS, UtilityXConfig.MAX_CPS, 1,
+		addCpsRow(this.rightX, ry, "Left max",
 				() -> config.leftMaxCps,
 				value -> {
 					config.setLeftMaxCps(value);
 					ConfigManager.requestSave();
 				},
-				value -> "Left max CPS: " + value,
-				"Peak left-click rate: the ladder climbs here one CPS at a time, then drops by 1-2 CPS. Cannot be lower than the left minimum.");
+				"Peak left-click rate: the ladder climbs here one CPS at a time, then drops by 1-2 CPS. Drag the slider or type a number and press Enter. Cannot be lower than the left minimum.");
 		ry += ROW_STEP;
 		addToggle(this.rightX, ry, "Right click",
 				() -> config.rightClickEnabled,
@@ -136,23 +136,21 @@ public class UtilityXScreen extends Screen {
 				},
 				"Generate right clicks while the right mouse button is held.");
 		ry += ROW_STEP;
-		addSlider(this.rightX, ry, UtilityXConfig.MIN_CPS, UtilityXConfig.MAX_CPS, 1,
+		addCpsRow(this.rightX, ry, "Right min",
 				() -> config.rightMinCps,
 				value -> {
 					config.setRightMinCps(value);
 					ConfigManager.requestSave();
 				},
-				value -> "Right min CPS: " + value,
-				"Right-click rate the ladder starts at and eases back to. Cannot be higher than the right maximum.");
+				"Right-click rate the ladder starts at and eases back to. Drag the slider or type a number and press Enter. Cannot be higher than the right maximum.");
 		ry += ROW_STEP;
-		addSlider(this.rightX, ry, UtilityXConfig.MIN_CPS, UtilityXConfig.MAX_CPS, 1,
+		addCpsRow(this.rightX, ry, "Right max",
 				() -> config.rightMaxCps,
 				value -> {
 					config.setRightMaxCps(value);
 					ConfigManager.requestSave();
 				},
-				value -> "Right max CPS: " + value,
-				"Peak right-click rate: the ladder climbs here one CPS at a time, then drops by 1-2 CPS. Cannot be lower than the right minimum.");
+				"Peak right-click rate: the ladder climbs here one CPS at a time, then drops by 1-2 CPS. Drag the slider or type a number and press Enter. Cannot be lower than the right minimum.");
 
 		addKeybindButton(this.leftX, this.footerY, "Menu key", UtilityXClient.menuKey());
 		this.addDrawableChild(ButtonWidget.builder(Text.literal("Done"), button -> this.close())
@@ -184,6 +182,62 @@ public class UtilityXScreen extends Screen {
 		slider.setTooltip(Tooltip.of(Text.literal(description)));
 		this.addDrawableChild(slider);
 		this.sliderBindings.add(new SliderBinding(slider, getter));
+	}
+
+	/**
+	 * A CPS row: a slider for quick changes plus a text box to type an exact
+	 * value. Typed values are committed on Enter, when the box loses focus or
+	 * when the screen closes, so a half-typed number never clamps its pair.
+	 */
+	private void addCpsRow(int x, int y, String label, IntSupplier getter, IntConsumer setter, String description) {
+		int sliderWidth = COLUMN_WIDTH - 62;
+		int initial = getter.getAsInt();
+		ValueSlider slider = new ValueSlider(x, y, sliderWidth, 20,
+				label + " CPS: " + initial, UtilityXConfig.MIN_CPS, UtilityXConfig.MAX_CPS, 1, initial,
+				value -> label + " CPS: " + value, value -> {
+					setter.accept(value);
+					refreshValues();
+				});
+		slider.setTooltip(Tooltip.of(Text.literal(description)));
+		this.addDrawableChild(slider);
+		this.sliderBindings.add(new SliderBinding(slider, getter));
+
+		TextFieldWidget field = new TextFieldWidget(this.textRenderer, x + sliderWidth + 4, y, 58, 20,
+				Text.literal(label + " CPS"));
+		field.setMaxLength(3);
+		field.setTextPredicate(text -> text.isEmpty() || text.chars().allMatch(Character::isDigit));
+		field.setText(Integer.toString(initial));
+		field.setTooltip(Tooltip.of(Text.literal("Type a " + label.toLowerCase() + " CPS value ("
+				+ UtilityXConfig.MIN_CPS + "-" + UtilityXConfig.MAX_CPS + ") and press Enter.")));
+		this.addDrawableChild(field);
+		this.cpsFields.add(new CpsField(field, getter, setter));
+	}
+
+	private void commitCpsField(CpsField binding) {
+		String text = binding.field().getText().trim();
+		int value = binding.getter().getAsInt();
+		if (!text.isEmpty()) {
+			try {
+				value = Integer.parseInt(text);
+			} catch (NumberFormatException ignored) {
+				value = binding.getter().getAsInt();
+			}
+		}
+		binding.setter().accept(UtilityXConfig.clamp(value, UtilityXConfig.MIN_CPS, UtilityXConfig.MAX_CPS));
+		binding.field().setText(Integer.toString(binding.getter().getAsInt()));
+		refreshValues();
+	}
+
+	/** Commits typed CPS values from boxes the player has clicked away from. */
+	private void commitUnfocusedCpsFields() {
+		for (CpsField binding : this.cpsFields) {
+			if (binding.field().isFocused()) {
+				continue;
+			}
+			if (!binding.field().getText().equals(Integer.toString(binding.getter().getAsInt()))) {
+				commitCpsField(binding);
+			}
+		}
 	}
 
 	private void addMessageField(int x, int y, Supplier<String> getter, Consumer<String> setter, String description) {
@@ -244,6 +298,15 @@ public class UtilityXScreen extends Screen {
 		for (SliderBinding binding : this.sliderBindings) {
 			binding.slider().syncFrom(binding.getter().getAsInt());
 		}
+		for (CpsField binding : this.cpsFields) {
+			if (binding.field().isFocused()) {
+				continue;
+			}
+			String current = Integer.toString(binding.getter().getAsInt());
+			if (!binding.field().getText().equals(current)) {
+				binding.field().setText(current);
+			}
+		}
 	}
 
 	@Override
@@ -269,11 +332,20 @@ public class UtilityXScreen extends Screen {
 			refreshAll();
 			return true;
 		}
+		if (input.key() == GLFW.GLFW_KEY_ENTER || input.key() == GLFW.GLFW_KEY_KP_ENTER) {
+			for (CpsField field : this.cpsFields) {
+				if (field.field().isFocused()) {
+					commitCpsField(field);
+					return true;
+				}
+			}
+		}
 		return super.keyPressed(input);
 	}
 
 	@Override
 	public void render(DrawContext context, int mouseX, int mouseY, float deltaTicks) {
+		commitUnfocusedCpsFields();
 		this.renderBackground(context, mouseX, mouseY, deltaTicks);
 		super.render(context, mouseX, mouseY, deltaTicks);
 
@@ -288,10 +360,18 @@ public class UtilityXScreen extends Screen {
 
 	@Override
 	public void removed() {
+		for (CpsField binding : this.cpsFields) {
+			if (!binding.field().getText().equals(Integer.toString(binding.getter().getAsInt()))) {
+				commitCpsField(binding);
+			}
+		}
 		ConfigManager.save(UtilityXClient.config());
 		super.removed();
 	}
 
 	private record SliderBinding(ValueSlider slider, IntSupplier getter) {
+	}
+
+	private record CpsField(TextFieldWidget field, IntSupplier getter, IntConsumer setter) {
 	}
 }
