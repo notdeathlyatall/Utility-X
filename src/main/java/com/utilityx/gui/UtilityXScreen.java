@@ -100,7 +100,7 @@ public class UtilityXScreen extends Screen {
 		addToggle(this.rightX, ry, "Auto Clicker",
 				() -> config.autoClickerEnabled,
 				UtilityXClient::setAutoClickerEnabled,
-				"Holds a mouse button to generate clicks automatically.");
+				"Hold the left or right mouse button to generate clicks automatically.");
 		ry += ROW_STEP;
 		addToggle(this.rightX, ry, "Left click",
 				() -> config.leftClickEnabled,
@@ -117,7 +117,7 @@ public class UtilityXScreen extends Screen {
 					ConfigManager.requestSave();
 				},
 				value -> "Left min CPS: " + value,
-				"Lowest left-click rate. Cannot be higher than the left maximum.");
+				"Left-click rate the ladder starts at and eases back to. Cannot be higher than the left maximum.");
 		ry += ROW_STEP;
 		addSlider(this.rightX, ry, UtilityXConfig.MIN_CPS, UtilityXConfig.MAX_CPS, 1,
 				() -> config.leftMaxCps,
@@ -126,7 +126,7 @@ public class UtilityXScreen extends Screen {
 					ConfigManager.requestSave();
 				},
 				value -> "Left max CPS: " + value,
-				"Highest left-click rate. Cannot be lower than the left minimum.");
+				"Peak left-click rate: the ladder climbs here one CPS at a time, then drops by 1-2 CPS. Cannot be lower than the left minimum.");
 		ry += ROW_STEP;
 		addToggle(this.rightX, ry, "Right click",
 				() -> config.rightClickEnabled,
@@ -143,7 +143,7 @@ public class UtilityXScreen extends Screen {
 					ConfigManager.requestSave();
 				},
 				value -> "Right min CPS: " + value,
-				"Lowest right-click rate. Cannot be higher than the right maximum.");
+				"Right-click rate the ladder starts at and eases back to. Cannot be higher than the right maximum.");
 		ry += ROW_STEP;
 		addSlider(this.rightX, ry, UtilityXConfig.MIN_CPS, UtilityXConfig.MAX_CPS, 1,
 				() -> config.rightMaxCps,
@@ -152,7 +152,7 @@ public class UtilityXScreen extends Screen {
 					ConfigManager.requestSave();
 				},
 				value -> "Right max CPS: " + value,
-				"Highest right-click rate. Cannot be lower than the right minimum.");
+				"Peak right-click rate: the ladder climbs here one CPS at a time, then drops by 1-2 CPS. Cannot be lower than the right minimum.");
 
 		addKeybindButton(this.leftX, this.footerY, "Menu key", UtilityXClient.menuKey());
 		this.addDrawableChild(ButtonWidget.builder(Text.literal("Done"), button -> this.close())

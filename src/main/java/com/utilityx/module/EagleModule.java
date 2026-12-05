@@ -15,7 +15,7 @@ import net.minecraft.util.math.Vec3d;
  * the state clears itself as soon as the module stops requesting it.
  */
 public final class EagleModule {
-	/** Minimum horizontal speed (blocks/tick) before edges are evaluated. */
+	/** Minimum horizontal speed (blocks/tick) before the travel direction is updated. */
 	private static final double MIN_SPEED = 0.02D;
 	/** How far ahead of the player the ground is checked. */
 	private static final double LOOK_AHEAD = 0.35D;
@@ -24,6 +24,9 @@ public final class EagleModule {
 
 	private boolean active;
 	private int releaseTicks;
+	private boolean hasDirection;
+	private double directionX;
+	private double directionZ;
 
 	public boolean isActive() {
 		return this.active;
@@ -33,6 +36,9 @@ public final class EagleModule {
 	public void reset() {
 		this.active = false;
 		this.releaseTicks = 0;
+		this.hasDirection = false;
+		this.directionX = 0.0D;
+		this.directionZ = 0.0D;
 	}
 
 	public void tick(MinecraftClient client) {
@@ -92,14 +98,22 @@ public final class EagleModule {
 			return false;
 		}
 
+		// The direction the player is heading in is the one that has to be protected. When
+		// the movement keys are released that direction is remembered, so stopping next to
+		// an edge does not drop the crouch - the player stays covered until they walk away
+		// from the edge or do something the module must not interfere with.
 		Vec3d velocity = player.getVelocity();
 		double speed = Math.hypot(velocity.x, velocity.z);
-		if (speed < MIN_SPEED) {
+		if (speed >= MIN_SPEED) {
+			this.directionX = velocity.x / speed;
+			this.directionZ = velocity.z / speed;
+			this.hasDirection = true;
+		} else if (!this.hasDirection) {
 			return false;
 		}
 
-		double dirX = velocity.x / speed;
-		double dirZ = velocity.z / speed;
+		double dirX = this.directionX;
+		double dirZ = this.directionZ;
 		double checkX = player.getX() + dirX * LOOK_AHEAD;
 		double checkZ = player.getZ() + dirZ * LOOK_AHEAD;
 

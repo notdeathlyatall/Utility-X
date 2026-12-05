@@ -75,7 +75,6 @@ public final class UtilityXClient implements ClientModInitializer {
 			openConfigScreen(client);
 		}
 
-		AUTO_CLICKER.tick(client);
 		NOTIFICATIONS.tick();
 		ConfigManager.flush(config);
 
