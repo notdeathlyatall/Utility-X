@@ -67,8 +67,10 @@ public final class EagleModule {
 		if (!player.isAlive() || player.isSpectator() || player.isSleeping()) {
 			return false;
 		}
-		// The player already sneaks: never take over their input.
-		if (player.isSneaking()) {
+		// The player is already holding sneak: never take over their input. The sneak key
+		// binding is checked instead of isSneaking(), because isSneaking() also reports the
+		// flag this module injected on the previous tick.
+		if (client.options.sneakKey.isPressed()) {
 			return false;
 		}
 		// Jumping and falling (airborne) - crouching would not help and would stall movement.
